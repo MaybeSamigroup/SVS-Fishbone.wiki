@@ -97,7 +97,7 @@ public class YourDataForCharacter : CharacterExtension<YourDataForCharacter>, Co
     {
         //...
     }
-    public YourDataForCharacter Get(int coordinateType)
+    public YourDataForCoordinate Get(int coordinateType)
     {
         //...
     }
