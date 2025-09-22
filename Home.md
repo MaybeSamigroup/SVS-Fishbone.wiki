@@ -13,43 +13,43 @@ A class or struct representing extended data must implement two or three of the 
 - For character card extensions, `T` must implement `CharacterExtension<T>`, i.e., it must have the following method:
 
   ```csharp
-  T Merge(Character.HumanData.LoadLimited.Flags limit, T mods);
+  public T Merge(Character.HumanData.LoadLimited.Flags limit, T mods);
   ```
 
   This method is used by the framework when character data is loaded and merged in-game.  
   - The `limit` parameter corresponds to checkboxes in the character creation scene.
   - The `mods` parameter represents the loading data.
-  - The implementation must return the merged result, combining the loading data (`mods`) with the current instance (`this`).
+  - The implementation must merge the loading data (`mods`) with the current instance (`this`) and return the merged result.
 
   ![Character Merge UI](https://github.com/user-attachments/assets/b50038c4-2796-4d65-81fb-489f5c981f53)
 
 - For coordinate card extensions, `T` must implement `CoordinateExtension<T>`, i.e., it must have the following method:
 
   ```csharp
-  T Merge(Character.HumanDataCoordinate.LoadLimited.Flags limit, T mods);
+  public T Merge(Character.HumanDataCoordinate.LoadLimited.Flags limit, T mods);
   ```
 
   This method is used by the framework when coordinate data is loaded and merged in-game.  
-  - The `limit` parameter corresponds to checkboxes in the coordinate creation scene.
+  - The `limit` parameter corresponds to checkboxes in the character creation scene.
   - The `mods` parameter represents the loading data.
-  - The implementation must return the merged result.
+  - The implementation must merge the loading data (`mods`) with the current instance (`this`) and return the merged result.
 
   ![Coordinate Merge UI](https://github.com/user-attachments/assets/4d5e2e22-a1aa-429d-bbbf-0632a1d3f439)
 
 - Since character data contains multiple coordinate types and corresponding coordinate data, the extension class `T` for character cards and the corresponding extension class `U` for coordinate cards must implement `ComplexExtension<T, U>`, i.e., they must have the following methods:
 
   ```csharp
-  U Get(int coordinateType);
+  public U Get(int coordinateType);
   ```
 
   Used by the framework to determine which data to save in the coordinate card or to provide the current coordinate data.  
   - The `coordinateType` parameter corresponds to the selection in the character creation scene.
-  - The implementation must return the extracted result from the extended character data.
+  - The implementation must return the coordinate data extracted from the character data as result.
 
   ![Coordinate Type Selection](https://github.com/user-attachments/assets/80368ac4-9b71-4bec-87d3-ff96e59c8533)
 
   ```csharp
-  T Merge(int coordinateType, U mods);
+  public T Merge(int coordinateType, U mods);
   ```
 
   Used by the framework to apply loaded coordinate data to character data.  
@@ -61,7 +61,7 @@ A class or struct representing extended data must implement two or three of the 
 - If the extended data does not need to be saved in a coordinate card, the extension class `T` for character cards can implement `SimpleExtension<T>`, i.e., it must have the following method:
 
   ```csharp
-  T Get();
+  public T Get();
   ```
 
   Used by the framework to avoid unnecessary type casting.  
@@ -80,23 +80,76 @@ The location of extended data in Fishbone's zip archive storage is declared by t
 - For `SimpleExtension<T>`:  
   - `ExtensionAttribute<T>`
 
-Example usage:
+The archive entry path will be the concatenation of the attribute's parameters (e.g., `foo/bar/modifications.json` from "foo","bar","modifications.json").
+**To avoid conflicts with other plugins, a plugin name prefix is strongly recommended.**
+
+### Typical Declaration of Extended Data For Character and Coordinate
 
 ```csharp
-[Extension<CharaMods, CoordMods>("foo", "bar", "modifications.json")]
-public class CharaMods : CharacterExtension<CharaMods>, ComplexExtension<CharaMods, CoordMods>
+[Extension<YourDataForCharacter, YourDataForCoordinate>("foo", "bar", "modifications.json")]
+public class YourDataForCharacter : CharacterExtension<YourDataForCharacter>, ComplexExtension<YourDataForCharacter, YourDataForCoordinate>, new()
+{
+    public YourDataForCharacter()
+    {
+        //...
+    }
+    public YourDataForCharacter Merge(Character.HumanData.LoadLimited.Flags limit, YourDataForCharacter mods)
+    {
+        //...
+    }
+    public YourDataForCharacter Get(int coordinateType)
+    {
+        //...
+    }
+    public YourDataForCharacter Merge(int coordinateType, YourDataForCoordinate mods)
+    {
+        //...
+    }
+}
+public class YourDataForCoordinate : CoordinateExtension<YourDataForCoordinate>, new()
+{
+     public YourDataForCoordinate()
+    {
+        //...
+    }
+    public YourDataForCoordinate Merge(Character.HumanDataCoordinate.LoadLimited.Flags limit, YourDataForCoordinate mods)
+    {
+        //...
+    }
+}
 ```
 
-The archive entry path will be the concatenation of the attribute's parameters (e.g., `foo/bar/modifications.json`).  
-**To avoid conflicts with other plugins, a plugin name prefix is strongly recommended.**
+**Notes:**
+
+- The extended data location of `ComplexExtension<T, U>` is common to both character cards and coordinate cards;
+- Serialized data of type `T` is saved to the character card, and data of type `U` is saved to the coordinate card.
+
+### Typical Declaration of Extended Data Only For Character
+
+```csharp
+[Extension<YourDataForCharacter>("foo", "bar", "modifications.json")]
+public class YourDataForCharacter : CharacterExtension<YourDataForCharacter>, SimpleExtension<YourDataForCharacter>
+{
+    public YourDataForCharacter()
+    {
+        //...
+    }
+    public YourDataForCharacter Merge(Character.HumanData.LoadLimited.Flags limit, YourDataForCharacter mods)
+    {
+        //...
+    }
+    public YourDataForCharacter Get() => this;
+}
+```
 
 ---
 
 ## Extended Data Contents
 
 By default, extended data is saved to and loaded from JSON format using [System.Text.Json.JsonSerializer](https://learn.microsoft.com/en-us/dotnet/standard/serialization/system-text-json/how-to).  
+
 - Only public properties are saved/loaded by default.
-- Plugins can override the default save/load operations by overwriting the following static fields:
+- Plugins can override the default save/load operations by assigning alternatives to the following static fields
 
   - For `ComplexExtension<T, U>`:
     - `Extension<T, U>.SerializeChara`: `Action<Stream, T>`
@@ -134,7 +187,7 @@ public class Plugin : BasePlugin
 
 ## Accessing Extended Data
 
-After registering types, extended data can be accessed using the following public static methods:
+After registering types, you can access extended data using the following public static methods:
 
 - For `ComplexExtension<T, U>`:
   - `Extension.Chara<T, U>(Character.Human)`: returns `T`
@@ -151,10 +204,193 @@ After registering types, extended data can be accessed using the following publi
 
 ---
 
-## Partial Interface Implementation Example (from SardineTail)
+## Event Models
+
+A plugin can access extended data at any time if either of the following conditions is met:
+
+- `Character.Human` is available in `Character.Human.list`.
+- `SaveData.Actor` is available in `Manager.Game.Charas`.
+
+The framework also provides an event model for plugins to notify the following events:
+
+- Extended data is about to be saved.
+- Extended data is about to be loaded.
+- Extended data has been loaded.
+- As soon as possible after extended data has been bound to `Character.Human`.
+
+---
+
+### Extended Data Is About to Be Saved
+
+**Events:**
+
+- `Extension.PrepareSaveChara`  
+  - Type: `Action`
+  - Available in: SamabakeScramble
+
+- `Extension.PrepareSaveCoord`  
+  - Type: `Action`
+  - Available in: SamabakeScramble
+
+  *Description:*  
+  Triggered when a character or coordinate card is about to be saved in Character Creation and Fishbone starts to act.
+  **Deprecated. Removed in future release**; use `Extension.OnSaveChara` and `Extension.OnSaveCoord` instead.
+
+  *Use case:*  
+  SardineTail converts hard IDs to soft IDs and stores them in extended data with this notification.
+
+- `Extension.OnSaveChara`
+  - Type: `Action<ZipArchive>`
+  - Available in: SamabakeScramble, DigitalCraft
+
+- `Extension.OnSaveCoord`  
+  - Type: `Action<ZipArchive>`
+  - Available in: SamabakeScramble
+
+  *Description:*  
+  In SamabakeScramble, triggered before extended data is serialized and saved to the Fishbone zip archive.  
+  In DigitalCraft, triggered when a character is duplicated and Fishbone starts to copy the extension, and when scene is about to save.
+
+  *Use case:*  
+  SardineHead collects textures in use and stores them separately from extended data with this notification.
+
+  *Notes:*
+  - Callbacks hooked before extended data type registration are called **before** extended data is serialized.
+
+- `Extension.PrepareSaveActor`  
+  - Type: `Action<SaveData.Actor>`
+  - Available in: SamabakeScramble
+
+- `Extension.OnSaveActor`  
+  - Type: `Action<SaveData.Actor, ZipArchive>`
+  - Available in: SamabakeScramble
+
+  *Description:*  
+  Triggered before each actor's extended data is serialized and saved to the Fishbone zip archive.
+
+  *Notes:*
+  - Callbacks hooked before extended data type registration are called **before** extended data is serialized.
+
+---
+
+### Extended Data Is About to Be Loaded
+
+**Events:**
+
+- `Extension.OnPreprocessChara`  
+  - Type: `Action<Character.HumanData, ZipArchive>`
+  - Available in: SamabakeScramble, DigitalCraft
+
+- `Extension.OnPreprocessCoord`  
+  - Type: `Action<Character.HumanDataCoordinate, ZipArchive>`
+  - Available in: SamabakeScramble, DigitalCraft
+
+  *Description:*  
+  Triggered when the Fishbone zip archive is extracted from a character/coordinate card and Fishbone starts to act.
+
+  *Use case:*  
+  SardineHead and SardineTail convert older extended data with this notification.
+
+  *Notes:*
+  - Callbacks hooked before extended data type registration are called **before** extended data is deserialized.
+  - Older extended data conversion must be hooked before extended data type registration; otherwise, conversion will run after when Fishbone already tried and failed to deserialize extended data.
+  - There is a helper method to generate an older extended data conversion hook:
+
+    ```csharp
+    namespace Fishbone {
+        public static class Extension<T, U>
+        {
+            public static Action<HumanData, ZipArchive> Translate<V>(string path, Func<V, T> map) where V: new();
+            public static Action<HumanDataCoordinate, ZipArchive> Translate<V>(string path, Func<V, U> map) where V: new();
+        }
+        public static class Extension<T>
+        {
+            public static Action<HumanData, ZipArchive> Translate<V>(string path, Func<V, T> map) where V: new();
+        }
+    }
+    ```
+
+    - Type parameter `V` represents the older extended data type.
+    - Parameter `path` is the older extended data location.
+    - Parameter `map` is the conversion function from older to newer data.
+
+---
+
+### Extended Data Has Been Loaded
+
+**Events:**
+
+- `Extension<T, U>.OnPreprocessChara`  
+  - Type: `Action<Character.HumanData, T>`
+  - Available in: SamabakeScramble, DigitalCraft
+
+- `Extension<T, U>.OnPreprocessCoord`  
+  - Type: `Action<Character.HumanDataCoordinate, U>`
+  - Available in: SamabakeScramble, DigitalCraft
+
+- `Extension<T>.OnPreprocessChara`  
+  - Type: `Action<Character.HumanData, T>`
+  - Available in: SamabakeScramble, DigitalCraft
+
+  *Description:*  
+  Triggered when extended data is deserialized from the Fishbone zip archive.
+
+  *Use case:*  
+  SardineTail converts soft IDs in extended data to hard IDs with this notification.
+
+  *Notes:*  
+  - Extended data is not yet bound to a human or actor in this phase.
+  - Character and coordinate data may be sanitized before being bound to a human; use this to prevent that (e.g., all unavailable hard IDs are sanitized to 0).
+
+---
+
+### As Soon as Possible After Extended Data Has Been Bound to Character.Human
+
+**Events:**
+
+- `Extension.OnLoadChara`  
+  - Type: `Action<Character.Human>`
+  - Available in: SamabakeScramble, DigitalCraft
+
+- `Extension.OnLoadCoord`  
+  - Type: `Action<Character.Human>`
+  - Available in: SamabakeScramble, DigitalCraft
+
+- `Extension.OnLoadCustomChara`  
+  - Type: `Action<Character.Human>`
+  - Available in: SamabakeScramble
+
+- `Extension.OnLoadCustomCoord`  
+  - Type: `Action<Character.Human>`
+  - Available in: SamabakeScramble
+
+- `Extension.OnLoadActorChara`  
+  - Type: `Action<SaveData.Actor, Character.Human>`
+  - Available in: SamabakeScramble
+
+- `Extension.OnLoadActorCoord`  
+  - Type: `Action<SaveData.Actor, Character.Human>`
+  - Available in: SamabakeScramble
+
+  *Description:*  
+  Triggered when extended data has been deserialized from the Fishbone ZIP archive.
+
+  *Use case:*  
+  SardineHead starts applying modifications to the human with this notification.
+
+  *Notes:*  
+  - This event is triggered as **soon as possible**; therefore, human components may not be fully loaded at this stage. The plugin receiving this event must ensure modifications are applied at the appropriate time.
+
+---
+
+## Partial Implementation Example (from SardineTail)
 
 ```csharp
-namespace SardinTail
+using CharaLimit = Character.HumanData.LoadLimited.Flags;
+using CoordLimit = Character.HumanDataCoordinate.LoadLimited.Flags;
+using Fishbone;
+
+namespace SardineTail
 {
     public class CoordMods : CoordinateExtension<CoordMods>
     {
@@ -229,7 +465,6 @@ namespace SardinTail
 
 **Notes:**
 
-- The extended data location is determined from `SardineTail.CharaMods`'s (`ComplexExtension<CharaMods, CoordMods>`) attribute parameter. The resulting JSON file is stored in the same path for each character and coordinate card, but in different data formats.
 - There is a helper method for dictionary-based extended data to implement `ComplexExtension<T, U>.Merge(int, U)`:
 
   ```csharp
@@ -240,174 +475,3 @@ namespace SardinTail
       }
   }
   ```
-
----
-
-## Event Models
-
-A plugin can access extended data at any time if either of the following is true:
-
-- `Character.Human` is available in `Character.Human.list`.
-- `SaveData.Actor` is available in `Manager.Game.Charas`.
-
-The framework also provides an event model to notify plugins of the following:
-
-- Extended data is about to be saved.
-- Extended data is about to be loaded.
-- Extended data has been loaded.
-- As soon as possible after extended data has been bound to `Character.Human`.
-
----
-
-### Extended Data Is About to Be Saved
-
-**Events:**
-
-- `Extension.PrepareSaveChara`  
-  - Type: `Action`
-  - Available in: SamabakeScramble
-
-- `Extension.PrepareSaveCoord`  
-  - Type: `Action`
-  - Available in: SamabakeScramble
-
-  *Description:*  
-  Notified when a character or coordinate card is about to be saved in Character Creation and Fishbone starts to act.
-
-  *Use case:*  
-  SardineTail converts hard IDs to soft IDs and stores them in extended data with this notification.
-
-- `Extension.OnSaveChara`  
-  - Type: `Action<ZipArchive>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension.OnSaveCoord`  
-  - Type: `Action<ZipArchive>`
-  - Available in: SamabakeScramble
-
-  *Description:*  
-  In SamabakeScramble, notified before extended data is serialized and saved to the Fishbone zip archive.  
-  In DigitalCraft, notified when a character is duplicated and Fishbone starts to copy the extension, and when scene is about to save.
-
-  *Use case:*  
-  SardineHead collects textures in use and stores them separately from extended data with this notification.
-
-- `Extension.PrepareSaveActor`  
-  - Type: `Action<SaveData.Actor>`
-  - Available in: SamabakeScramble
-
-- `Extension.OnSaveActor`  
-  - Type: `Action<SaveData.Actor, ZipArchive>`
-  - Available in: SamabakeScramble
-
-  *Description:*  
-  Notified before each actor's extended data is serialized and saved to the Fishbone zip archive.
-
----
-
-### Extended Data Is About to Be Loaded
-
-**Events:**
-
-- `Extension.OnPreprocessChara`  
-  - Type: `Action<Character.HumanData, ZipArchive>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension.OnPreprocessCoord`  
-  - Type: `Action<Character.HumanDataCoordinate, ZipArchive>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-  *Description:*  
-  Notified when the Fishbone zip archive is extracted from a character/coordinate card and Fishbone starts to act.
-
-  *Use case:*  
-  SardineHead and SardineTail convert older extended data with this notification.
-
-  *Notes:*  
-  - Older extended data conversion must be hooked before extended data type registration; otherwise, conversion will run after when Fishbone already tried and failed to deserialize extended data.
-  - There is a helper method to generate an older extended data conversion hook:
-
-    ```csharp
-    namespace Fishbone {
-        public static class Extension<T, U>
-        {
-            public static Action<HumanData, ZipArchive> Translate<V>(string path, Func<V, T> map) where V: new();
-            public static Action<HumanDataCoordinate, ZipArchive> Translate<V>(string path, Func<V, U> map) where V: new();
-        }
-        public static class Extension<T>
-        {
-            public static Action<HumanData, ZipArchive> Translate<V>(string path, Func<V, T> map) where V: new();
-        }
-    }
-    ```
-
-    - Type parameter `V` is the older extended data type.
-    - Parameter `path` is the older extended data location.
-    - Parameter `map` is the conversion function from older to newer data.
-
----
-
-### Extended Data Has Been Loaded
-
-**Events:**
-
-- `Extension<T, U>.OnPreprocessChara`  
-  - Type: `Action<Character.HumanData, T>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension<T, U>.OnPreprocessCoord`  
-  - Type: `Action<Character.HumanDataCoordinate, U>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension<T>.OnPreprocessChara`  
-  - Type: `Action<Character.HumanData, T>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-  *Description:*  
-  Notified when extended data is deserialized from the Fishbone zip archive.
-
-  *Use case:*  
-  SardineTail converts soft IDs in extended data to hard IDs with this notification.
-
-  *Notes:*  
-  - Extended data is not yet bound to a human or actor in this phase.
-  - Character and coordinate data may be sanitized before being bound to a human; use this to prevent that (e.g., all unavailable hard IDs are sanitized to 0).
-
----
-
-### As Soon as Possible After Extended Data Has Been Bound to Character.Human
-
-**Events:**
-
-- `Extension.OnLoadChara`  
-  - Type: `Action<Character.Human>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension.OnLoadCoord`  
-  - Type: `Action<Character.Human>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension.OnLoadCustomChara`  
-  - Type: `Action<Character.Human>`
-  - Available in: SamabakeScramble
-
-- `Extension.OnLoadCustomCoord`  
-  - Type: `Action<Character.Human>`
-  - Available in: SamabakeScramble
-
-- `Extension.OnLoadActorChara`  
-  - Type: `Action<SaveData.Actor, Character.Human>`
-  - Available in: SamabakeScramble
-
-- `Extension.OnLoadActorCoord`  
-  - Type: `Action<SaveData.Actor, Character.Human>`
-  - Available in: SamabakeScramble
-
-  *Description:*  
-  Notified when extended data is deserialized from the Fishbone zip archive.
-
-  *Use case:*  
-  SardineHead starts applying modifications to the human with this notification.
-
-  *Notes:*  
-  - This event is notified **as soon as possible**; thus, human components may not be completely loaded in this phase. The notified plugin must control the correct timing for applying modifications.
