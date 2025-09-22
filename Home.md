@@ -287,7 +287,7 @@ The framework also provides an event model to notify plugins of the following:
 
   *Description:*  
   In SamabakeScramble, notified before extended data is serialized and saved to the Fishbone zip archive.  
-  In DigitalCraft, notified when a character is duplicated and Fishbone starts to copy the extension.
+  In DigitalCraft, notified when a character is duplicated and Fishbone starts to copy the extension, and when scene is about to save.
 
   *Use case:*  
   SardineHead collects textures in use and stores them separately from extended data with this notification.
