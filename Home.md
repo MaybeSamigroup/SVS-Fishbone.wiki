@@ -190,17 +190,32 @@ public class Plugin : BasePlugin
 After registering types, you can access extended data using the following public static methods:
 
 - For `ComplexExtension<T, U>`:
-  - `Extension.Chara<T, U>(Character.Human)`: returns `T`
-  - `Extension.Coord<T, U>(Character.Human)`: returns `U`
-  - `HumanExtension<T, U>.Chara`: returns `T` (SamabakeScramble character creation only)
-  - `HumanExtension<T, U>.Coord`: returns `U` (SamabakeScramble character creation only)
-  - `ActorExtension<T, U>.Chara(SaveData.Actor)`: returns `T` (SamabakeScramble simulation scene only)
-  - `ActorExtension<T, U>.Coord(SaveData.Actor)`: returns `U` (SamabakeScramble simulation scene only)
+  - `Extension.Chara<T, U>(this Character.Human)`: returns `T`
+  - `Extension.Coord<T, U>(this Character.Human)`: returns `U`
+  - `Extension.Chara<T, U>(this SaveData.Actor)`: returns `T` (SamabakeScramble simulation scene only)
+  - `Extension.Chara<T, U>(this SaveData.Actor)`: returns `U` (SamabakeScramble simulation scene only)
+  - `Extension.Chara<T, U>()`: returns `T` (SamabakeScramble character creation only)
+  - `Extension.Coord<T, U>()`: returns `U` (SamabakeScramble character creation only)
 
 - For `SimpleExtension<T>`:
   - `Extension.Chara<T>(Character.Human)`: returns `T`
-  - `HumanExtension<T>.Chara`: returns `T` (SamabakeScramble character creation only)
-  - `ActorExtension<T>.Chara(SaveData.Actor)`: returns `T` (SamabakeScramble simulation scene only)
+  - `Extension.Chara<T>(SaveData.Actor)`: returns `T` (SamabakeScramble simulation scene only)
+  - `Extension.Chara<T>`: returns `T` (SamabakeScramble character creation only)
+
+And can overwrite extended data using the following public static methods:
+
+- For `ComplexExtension<T, U>`:
+  - `Extension.Chara<T, U>(this Character.Human, T mods)`: void
+  - `Extension.Coord<T, U>(this Character.Human, U mods)`: void
+  - `Extension.Chara<T, U>(this SaveData.Actor, T mods)`: void (SamabakeScramble simulation scene only)
+  - `Extension.Chara<T, U>(this SaveData.Actor, U mods)`: void (SamabakeScramble simulation scene only)
+  - `Extension.Chara<T, U>(T mods)`: void (SamabakeScramble character creation only)
+  - `Extension.Coord<T, U>(U mods)`: void (SamabakeScramble character creation only)
+
+- For `SimpleExtension<T>`:
+  - `Extension.Chara<T>(Character.Human, T mods)`: void
+  - `Extension.Chara<T>(SaveData.Actor, T mods)`: void (SamabakeScramble simulation scene only)
+  - `Extension.Chara<T>(T mods)`: void (SamabakeScramble character creation only)
 
 ---
 
@@ -226,15 +241,15 @@ The framework also provides an event model for plugins to notify the following e
 
 - `Extension.PrepareSaveChara`  
   - Type: `Action`
-  - Available in: SamabakeScramble
+  - Available in: SamabakeScramble, DigitalCraft
 
 - `Extension.PrepareSaveCoord`  
   - Type: `Action`
   - Available in: SamabakeScramble
 
   *Description:*  
-  Triggered when a character or coordinate card is about to be saved in Character Creation and Fishbone starts to act.
-  **Deprecated. Removed in future release**; use `Extension.OnSaveChara` and `Extension.OnSaveCoord` instead.
+  In SamabakeScramble, Triggered when a character or coordinate card is about to be saved in Character Creation and Fishbone starts to act.
+  In DigitalCraft, triggered when characters are about to saved in Scene data and Fishbone starts to act.
 
   *Use case:*  
   SardineTail converts hard IDs to soft IDs and stores them in extended data with this notification.
