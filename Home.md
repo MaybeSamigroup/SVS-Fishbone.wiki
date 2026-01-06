@@ -1,6 +1,38 @@
+
 # Fishbone Extension Framework
 
-Fishbone is a plugin framework for serializing (saving) and deserializing (loading) extended data in character and coordinate cards, currently for SamabakeScramble and DigitalCraft.
+Fishbone is a plugin framework for serializing (saving) and deserializing (loading) extended data in character and coordinate cards, currently for DigitalCraft, SamabakeScramble and Aicomi.
+
+---
+
+## Quick Start
+
+- Register extension types in your plugin `Load`/`Unload`:
+
+  ```csharp
+  IDisposable subscription;
+  public override void Load() =>
+      subscription = Extension.Register<MyCharaExt, MyCoordExt>();
+
+  public override bool Unload() {
+      subscription.Dispose();
+      return base.Unload();
+  }
+  ```
+
+- Access stored data:
+
+  ```csharp
+  var ext = Extension<MyCharaExt, MyCoordExt>.Humans[human];
+  var coordExt = Extension<MyCharaExt, MyCoordExt>.Humans[human, coordinateType];
+  ```
+
+## Conventions
+
+- Use a plugin-specific prefix for attribute paths (e.g. `Plugin.Name`).
+- Extended data is serialized to JSON by default using `System.Text.Json` (public properties only).
+- Override serializers by assigning to `Extension<T, U>.SerializeChara`, `SerializeCoord`, or `Deserialize...` as needed.
+- Convert older formats using `Extension<T, U>.Translate<OldType>(path, map)` before registering types.
 
 ---
 
@@ -80,7 +112,7 @@ The location of extended data in Fishbone's zip archive storage is declared by t
 - For `SimpleExtension<T>`:  
   - `ExtensionAttribute<T>`
 
-The archive entry path will be the concatenation of the attribute's parameters (e.g., `foo/bar/modifications.json` from "foo","bar","modifications.json").
+The archive entry path will be the concatenation of the attribute's parameters (e.g., `foo/bar/modifications.json` from "foo", "bar", "modifications.json").
 **To avoid conflicts with other plugins, a plugin name prefix is strongly recommended.**
 
 ### Typical Declaration of Extended Data For Character and Coordinate
@@ -171,14 +203,20 @@ Register extension classes using the following public static methods:
 - For `SimpleExtension<T>`:
   - `Extension.Register<T>()`
 
-Call these in the `BepInEx.Plugin.Load` phase, for example:
+Use returned `IDisposable` to unregister extension.
+
+Register and unregister in implementations of `BepInEx.Unity.IL2CPP.BasePlugin.Load` and `BepInEx.Unity.IL2CPP.BasePlugin.Unload`, for example:
 
 ```csharp
 public class Plugin : BasePlugin
 {
-    public override void Load()
-    {
-        Extension.Register<CharaMods, CoordMods>();
+    IDisposable Subscription;
+    public override void Load() =>
+        Subscription = Extension.Register<CharaMods, CoordMods>();
+
+    public override bool Unload() {
+        Subscription.Dispose();
+        return base.Unload();
     }
 }
 ```
@@ -187,140 +225,118 @@ public class Plugin : BasePlugin
 
 ## Accessing Extended Data
 
-After registering types, you can access extended data using the following public static methods:
+After registering types, you can access extended data using the following public static indexers:
 
 - For `ComplexExtension<T, U>`:
-  - `Extension.Chara<T, U>(this Character.Human)`: returns `T`
-  - `Extension.Coord<T, U>(this Character.Human)`: returns `U`
-  - `Extension.Chara<T, U>(this SaveData.Actor)`: returns `T` (SamabakeScramble simulation scene only)
-  - `Extension.Chara<T, U>(this SaveData.Actor)`: returns `U` (SamabakeScramble simulation scene only)
-  - `Extension.Chara<T, U>()`: returns `T` (SamabakeScramble character creation only)
-  - `Extension.Coord<T, U>()`: returns `U` (SamabakeScramble character creation only)
+  - Indexers to set/get `T`
+    - `Extension<T, U>.Humans[Character.Human]`
+    - (SamabakeScramble only)
+      - `Extension<T, U>.Actors[SaveData.Actor]`
+      - `Extension<T, U>.Indices[int]`
+    - (Aicomi only)
+      - `Extension<T, U>.Actors[AC.User.ActorData]`
+      - `Extension<T, U>.Indices[(int, int)]`
+  - Indexers to set/get `U` of specific coordinate type
+    - `Extension<T, U>.Humans[Character.Human, int]`
+    - (SamabakeScramble only)
+      - `Extension<T, U>.Actors[SaveData.Actor, int]`
+      - `Extension<T, U>.Indices[int, int]`
+    - (Aicomi only)
+      - `Extension<T, U>.Actors[AC.User.ActorData, int]`
+      - `Extension<T, U>.Indices[(int, int), int]`
+  - Indexers to set/get `U` of current coordinate
+    - `Extension<T, U>.Humans.NowCoordinate[Character.Human]`
+    - (SamabakeScramble only)
+      - `Extension<T, U>.Actors.NowCoordinate[SaveData.Actor]`
+      - `Extension<T, U>.Indices.NowCoordinate[int]`
+    - (Aicomi only)
+      - `Extension<T, U>.Actors.NowCoordinate[AC.User.ActorData]`
+      - `Extension<T, U>.Indices.NowCoordinate[(int, int)]`
 
 - For `SimpleExtension<T>`:
-  - `Extension.Chara<T>(Character.Human)`: returns `T`
-  - `Extension.Chara<T>(SaveData.Actor)`: returns `T` (SamabakeScramble simulation scene only)
-  - `Extension.Chara<T>`: returns `T` (SamabakeScramble character creation only)
-
-And can overwrite extended data using the following public static methods:
-
-- For `ComplexExtension<T, U>`:
-  - `Extension.Chara<T, U>(this Character.Human, T mods)`: void
-  - `Extension.Coord<T, U>(this Character.Human, U mods)`: void
-  - `Extension.Chara<T, U>(this SaveData.Actor, T mods)`: void (SamabakeScramble simulation scene only)
-  - `Extension.Chara<T, U>(this SaveData.Actor, U mods)`: void (SamabakeScramble simulation scene only)
-  - `Extension.Chara<T, U>(T mods)`: void (SamabakeScramble character creation only)
-  - `Extension.Coord<T, U>(U mods)`: void (SamabakeScramble character creation only)
-
-- For `SimpleExtension<T>`:
-  - `Extension.Chara<T>(Character.Human, T mods)`: void
-  - `Extension.Chara<T>(SaveData.Actor, T mods)`: void (SamabakeScramble simulation scene only)
-  - `Extension.Chara<T>(T mods)`: void (SamabakeScramble character creation only)
+  - Indexers to set/get `T`
+    - `Extension<T>.Humans[Character.Human]`
+    - (SamabakeScramble only)
+      - `Extension<T>.Actors[SaveData.Actor]`
+      - `Extension<T>.Indices[int]`
+    - (Aicomi only)
+      - `Extension<T>.Actors[AC.User.ActorData]`
+      - `Extension<T>.Indices[(int, int)]`
 
 ---
 
-## Event Models
+### Actor index (identifier) in SamabakeScramble
 
-A plugin can access extended data at any time if either of the following conditions is met:
+In game actors are identified by following property:
 
-- `Character.Human` is available in `Character.Human.list`.
-- `SaveData.Actor` is available in `Manager.Game.Charas`.
+- SaveData.Actor.charasGameParam.Index
+  - Type: `int`
 
-The framework also provides an event model for plugins to notify the following events:
+### Actor index (identifier) in Aicomi
 
-- Extended data is about to be saved.
-- Extended data is about to be loaded.
-- Extended data has been loaded.
-- As soon as possible after extended data has been bound to `Character.Human`.
+In game actors are identified by following property:
 
----
+- (AC.User.ActorData.Guid.Group, AC.User.ActorData.Guid.Index)
+  - Type: `(int, int)`
 
-### Extended Data Is About to Be Saved
+In game unique npcs are identified by following constants:
 
-**Events:**
+- (-1, 0): Teacher
+- (-1, 1): Cafe Staff
+- (-1, 2): Librarian
 
-- `Extension.PrepareSaveChara`  
-  - Type: `Action`
-  - Available in: SamabakeScramble, DigitalCraft
+In free h actors are identified by following rules:
 
-- `Extension.PrepareSaveCoord`  
-  - Type: `Action`
-  - Available in: SamabakeScramble
-
-  *Description:*  
-  In SamabakeScramble, Triggered when a character or coordinate card is about to be saved in Character Creation and Fishbone starts to act.
-  In DigitalCraft, triggered when characters are about to saved in Scene data and Fishbone starts to act.
-
-  *Use case:*  
-  SardineTail converts hard IDs to soft IDs and stores them in extended data with this notification.
-
-- `Extension.OnSaveChara`
-  - Type: `Action<ZipArchive>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension.OnSaveCoord`  
-  - Type: `Action<ZipArchive>`
-  - Available in: SamabakeScramble
-
-  *Description:*  
-  In SamabakeScramble, triggered before extended data is serialized and saved to the Fishbone zip archive.  
-  In DigitalCraft, triggered when a character is duplicated and Fishbone starts to copy the extension, and when scene is about to save.
-
-  *Use case:*  
-  SardineHead collects textures in use and stores them separately from extended data with this notification.
-
-  *Notes:*
-  - Callbacks hooked before extended data type registration are called **before** extended data is serialized.
-
-- `Extension.PrepareSaveActor`  
-  - Type: `Action<SaveData.Actor>`
-  - Available in: SamabakeScramble
-
-- `Extension.OnSaveActor`  
-  - Type: `Action<SaveData.Actor, ZipArchive>`
-  - Available in: SamabakeScramble
-
-  *Description:*  
-  Triggered before each actor's extended data is serialized and saved to the Fishbone zip archive.
-
-  *Notes:*
-  - Callbacks hooked before extended data type registration are called **before** extended data is serialized.
+- (-2, n): nth male character
+- (-3, n): nth female character
 
 ---
 
-### Extended Data Is About to Be Loaded
+## Observable resources
 
-**Events:**
+A plugin can subscribe extended data related resources from the observables below.
 
-- `Extension.OnPreprocessChara`  
-  - Type: `Action<Character.HumanData, ZipArchive>`
-  - Available in: SamabakeScramble, DigitalCraft
+### Observables at a glance
 
-- `Extension.OnPreprocessCoord`  
-  - Type: `Action<Character.HumanDataCoordinate, ZipArchive>`
-  - Available in: SamabakeScramble, DigitalCraft
+- `Extension.OnPreprocessChara` — `IObservable<(Character.HumanData, ZipArchive)>` — archive extracted from a character card or files
+- `Extension.OnPreprocessCoord` — `IObservable<(Character.HumanDataCoordinate, ZipArchive)>` — archive extracted from a coordinate card or files
+- `Extension<T,U>.OnPreprocessChara` / `Extension<T>.OnPreprocessChara` — deserialized extended data before binding
+- `Extension.OnPrepareSaveChara` / `Extension.OnPrepareSaveCoord` — emitted when human is about to be saved (convert IDs, collect resources)
+- `Extension.OnSaveChara` / `Extension.OnSaveCoord` — emitted when extension archive is about to be written to files
+- `Extension.OnConvertChara` / `Extension.OnConvertCoord` — emitted when converting cards between games
+
+### Base data and extension archive loaded from files
+
+- `Extension.OnPreprocessChara`
+  - Type: `IObservable<(Character.HumanData Data, ZipArchive Archive)>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
+
+- `Extension.OnPreprocessCoord`
+  - Type: `IObservable<(Character.HumanDataCoordinate Data, ZipArchive Archive)>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
 
   *Description:*  
-  Triggered when the Fishbone zip archive is extracted from a character/coordinate card and Fishbone starts to act.
-
+  Published when the Fishbone zip archive is extracted from a character/coordinate card or other external files.
+  ZipArchive is provided in update mode and modifications made by subscribers reflected to later operations.
+  
   *Use case:*  
-  SardineHead and SardineTail convert older extended data with this notification.
+  Plugins can convert older extended data to newer format by subscribing this resource.
 
   *Notes:*
-  - Callbacks hooked before extended data type registration are called **before** extended data is deserialized.
-  - Older extended data conversion must be hooked before extended data type registration; otherwise, conversion will run after when Fishbone already tried and failed to deserialize extended data.
-  - There is a helper method to generate an older extended data conversion hook:
+  - Observable resources are published in **order of subscription**.
+  - Subscription for older extended data conversion must done before extended data type registration; otherwise, conversion will run after when Fishbone already tried and failed to deserialize extended data.
+  - There is a helper method to subscribe this resource for older extended data conversion:
 
     ```csharp
     namespace Fishbone {
         public static class Extension<T, U>
         {
-            public static Action<HumanData, ZipArchive> Translate<V>(string path, Func<V, T> map) where V: new();
-            public static Action<HumanDataCoordinate, ZipArchive> Translate<V>(string path, Func<V, U> map) where V: new();
+            public static IDisposable Translate<V>(string path, Func<V, T> map) where V: new();
+            public static IDisposable Translate<V>(string path, Func<V, U> map) where V: new();
         }
         public static class Extension<T>
         {
-            public static Action<HumanData, ZipArchive> Translate<V>(string path, Func<V, T> map) where V: new();
+            public static IDisposable Translate<V>(string path, Func<V, T> map) where V: new();
         }
     }
     ```
@@ -328,79 +344,194 @@ The framework also provides an event model for plugins to notify the following e
     - Type parameter `V` represents the older extended data type.
     - Parameter `path` is the older extended data location.
     - Parameter `map` is the conversion function from older to newer data.
+    - The returned `IDisposable` is used to unsubscribe from these resources.
 
 ---
 
-### Extended Data Has Been Loaded
-
-**Events:**
+### Baes data and extended data deserialized from loaded archive
 
 - `Extension<T, U>.OnPreprocessChara`  
-  - Type: `Action<Character.HumanData, T>`
-  - Available in: SamabakeScramble, DigitalCraft
+  - Type: `IObservable<(Character.HumanData Data, T Value)>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
 
 - `Extension<T, U>.OnPreprocessCoord`  
-  - Type: `Action<Character.HumanDataCoordinate, U>`
-  - Available in: SamabakeScramble, DigitalCraft
+  - Type: `IObservable<(Character.HumanDataCoordinate, U Value)>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
 
 - `Extension<T>.OnPreprocessChara`  
-  - Type: `Action<Character.HumanData, T>`
-  - Available in: SamabakeScramble, DigitalCraft
+  - Type: `IObservable<(Character.HumanData, T)>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
 
-  *Description:*  
-  Triggered when extended data is deserialized from the Fishbone zip archive.
+  *Description:*
+  Published when extended data is deserialized from the Fishbone zip archive.
 
-  *Use case:*  
-  SardineTail converts soft IDs in extended data to hard IDs with this notification.
+  *Use case:*
+  SardineTail converts soft IDs in extended data to hard IDs by subscribing this resource.
 
-  *Notes:*  
-  - Extended data is not yet bound to a human or actor in this phase.
+  *Notes:*
+  - Provided extended data is not yet bound to a human or actor.
   - Character and coordinate data may be sanitized before being bound to a human; use this to prevent that (e.g., all unavailable hard IDs are sanitized to 0).
 
 ---
 
-### As Soon as Possible After Extended Data Has Been Bound to Character.Human
+### Actor bound to extended character data
 
-**Events:**
-
-- `Extension.OnLoadChara`  
-  - Type: `Action<Character.Human>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension.OnLoadCoord`  
-  - Type: `Action<Character.Human>`
-  - Available in: SamabakeScramble, DigitalCraft
-
-- `Extension.OnLoadCustomChara`  
-  - Type: `Action<Character.Human>`
-  - Available in: SamabakeScramble
-
-- `Extension.OnLoadCustomCoord`  
-  - Type: `Action<Character.Human>`
+- `Extension.OnLoadActorChara`  
+  - Type: `IObservable<int>`
   - Available in: SamabakeScramble
 
 - `Extension.OnLoadActorChara`  
-  - Type: `Action<SaveData.Actor, Character.Human>`
-  - Available in: SamabakeScramble
-
-- `Extension.OnLoadActorCoord`  
-  - Type: `Action<SaveData.Actor, Character.Human>`
-  - Available in: SamabakeScramble
+  - Type: `IObservable<(int, int)>`
+  - Available in: Aicomi
 
   *Description:*  
-  Triggered when extended data has been deserialized from the Fishbone ZIP archive.
-
-  *Use case:*  
-  SardineHead starts applying modifications to the human with this notification.
+  Published when actor is bound to deserialized extended character data.
 
   *Notes:*  
-  - This event is triggered as **soon as possible**; therefore, human components may not be fully loaded at this stage. The plugin receiving this event must ensure modifications are applied at the appropriate time.
+  - Provided extended data is not yet bound to a human.
+
+### Human bound to extended character data
+
+- `Extension.OnLoadChara`
+  - Type: `IObservable<Character.Human>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
+
+- `Extension.OnLoadCustomChara`  
+  - Type: `IObservable<Character.Human>`
+  - Available in: SamabakeScramble, Aicomi
+
+- `Extension.OnActorHumanize`
+  - Type: `IObservable<(Character.Human Human, int Index)>`
+  - Available in: SamabakeScramble
+
+- `Extension.OnActorHumanize`
+  - Type: `IObservable<(Character.Human Human, (int, int) Index)>`
+  - Available in: Aicomi
+
+  *Description:*
+  Published when human instance is bound to deserialized extended character data.
+
+  *Use case:*  
+  SardineHead starts applying modifications to the human by subscribing this resource.
+
+  *Notes:*
+  - In SamabakeScramble and Aicomi, `Extension.OnLoadChara` is merged resource of following
+    - `Extension.OnLoadCustomChara`
+    - `Extension.OnActorHumanize`
+
+### Human bound to extended coordinate data
+
+- `Extension.OnLoadCoord`
+  - Type: `IObservable<Character.Human>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
+
+- `Extension.OnLoadCustomCoord`  
+  - Type: `IObservable<Character.Human>`
+  - Available in: SamabakeScramble, Aicomi
+
+- `Extension.OnLoadActorCoord`  
+  - Type: `IObservable<Character.Human>`
+  - Available in: SamabakeScramble, Aicomi
+
+  *Description:*
+  Published when human instance is bound to deserialized extended coordinate data.
+
+  *Use case:*  
+  SardineHead starts applying modifications to the human by subscribing this resource.
+
+  *Notes:*
+  - This resource is published not only when loaded from files, but also when coordinate type has changed.
+  - In SamabakeScramble and Aicomi, `Extension.OnLoadCoord` is merged resource of following
+    - `Extension.OnLoadCustomCoord`
+    - `Extension.OnLoadActorCoord`
+
+### Human bound to extended character data which is about to serialized into archive
+
+- `Extension.OnPrepareSaveChara`  
+  - Type: `IObservable<Character.Human>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
+
+  *Description:*  
+  In SamabakeScramble and Aicomi, published when a character card is about to be saved in Character Creation.
+  In DigitalCraft, published when characters are about to be saved in scene data.
+
+  *Use case:*  
+  SardineTail converts hard IDs to soft IDs and stores them in extended data.
+
+### Human bound to extended coordinate data which is about to serialized into archive
+
+- `Extension.OnPrepareSaveCoord`  
+  - Type: `IObservable<Character.Human>`
+  - Available in: SamabakeScramble, Aicomi
+
+  *Description:*  
+  In SamabakeScramble and Aicomi, published when a coordinate card is about to be saved in Character Creation.
+
+  *Use case:*  
+  SardineTail converts hard IDs to soft IDs and stores them in extended data.
+
+### Extension archive and human bound to extended character data which is about to be saved into files
+
+- `Extension.OnSaveChara`
+  - Type: `IObservable<(ZipArchive Archive, Character.Human Human)>`
+  - Available in: DigitalCraft, SamabakeScramble, Aicomi
+
+  *Description:*  
+  In SamabakeScramble, published when extension archive is about to be saved into character card in custom scene.
+  In DigitalCraft, published when extension archive is about to be saved into scene file.
+
+  *Use case:*  
+  SardineHead collects textures in use and stores them into archive separately from extended data by subscribing this resource.
+
+### Extension archive and human bound to extended coordinate data which is about to be saved into files
+
+- `Extension.OnSaveCoord`  
+  - Type: `IObservable<(ZipArchive Archive, Character.Human Human)>`
+  - Available in: SamabakeScramble, Aicomi
+
+  *Description:*
+  Published when extension archive is about to be saved into coordinate card in custom scene.
+  
+  *Use case:*  
+  SardineHead collects textures in use and stores them into archive separately from extended data by subscribing this resource.
+
+### Extension archive and actor bound to extended character data which is about to be saved into files
+
+- `Extension.OnSaveActor`  
+  - Type: `IObservable<(ZipArchive Archive, int Index)>`
+  - Available in: SamabakeScramble
+
+- `Extension.OnSaveActor`  
+  - Type: `IObservable<(ZipArchive Archive, (int, int) Index)>`
+  - Available in: Aicomi
+
+  *Description:*  
+  Published when extension archive is about to be saved into game's save file.
 
 ---
 
+### Base data and extension archive which is about to serialized into another archive in conversion scene
+
+- `Extension.OnConvertChara`  
+  - Type: `IObservable<(ZipArchive Output, ZipArchive Input, Character.HumanData)>`
+  - Available in: SamabakeScramble, Aicomi
+
+- `Extension.OnConvertCoord`  
+  - Type: `IObservable<(ZipArchive Output, ZipArchive Input, Character.HumanDataCoordinate)>`
+  - Available in: SamabakeScramble, Aicomi
+
+  *Description:*
+  Published when character or coordinate card from another game has converted and saved into files.
+
+  *Notes:*
+  - Deserialized extended data is serialized into the file without being bound to human or actor.
+
 ## Partial Implementation Example (from SardineTail)
 
+*Note: This example is illustrative and simplified; types and methods are from the SardineTail plugin.*
+
 ```csharp
+using System.Reactive.Disposables;
 using CharaLimit = Character.HumanData.LoadLimited.Flags;
 using CoordLimit = Character.HumanDataCoordinate.LoadLimited.Flags;
 using Fishbone;
@@ -458,21 +589,20 @@ namespace SardineTail
 
     public class Plugin : BasePlugin
     {
-        public override void Load()
-        {
-            Extension.OnPreprocessChara += Extension<CharaMods, CoordMods>
-                .Translate<CharaMods>(Path.Combine(Guid, "modifications.json"), mods => mods);
-            Extension.OnPreprocessCoord += Extension<CharaMods, CoordMods>
-                .Translate<CoordMods>(Path.Combine(Guid, "modifications.json"), mods => mods);
-
-            Extension.Register<CharaMods, CoordMods>();
-            Extension<CharaMods, CoordMods>.OnPreprocessChara += (data, mods) => mods.Apply(data);
-            Extension<CharaMods, CoordMods>.OnPreprocessCoord += (data, mods) => mods.Apply(data);
-
-            Extension.PrepareSaveChara += IOExtension.SaveCustomChara;
-            Extension.PrepareSaveCoord += IOExtension.SaveCustomCoord;
-
-            Extension.Register<CharaMods, CoordMods>();
+        CompositeDisposable Subscriptions;
+        public override void Load() => Subscriptions = [
+          Extension<CharaMods, CoordMods>.Translate<CharaMods>(Path.Combine(Guid, "modifications.json"), mods => mods),
+          Extension<CharaMods, CoordMods>.Translate<CoordMods>(Path.Combine(Guid, "modifications.json"), mods => mods),
+          ..Extension.Register<CharaMods, CoordMods>(),
+          Extension<CharaMods, CoordMods>.OnPreprocessChara.Subscribe(tuple => tuple.Value.Apply(tuple.Data)),
+          Extension<CharaMods, CoordMods>.OnPreprocessCoord.Subscribe(tuple => tuple.Value.Apply(tuple.Data)),
+          Extension.OnPrepareSaveChara.Subscribe(_ => IOExtension.SaveCustomChara()),
+          Extension.OnPrepareSaveCoord.Subscribe(_ => IOExtension.SaveCustomCoord()),
+          ..Extension.RegisterConversion<CharaMods, CoordMods>()
+        ]
+        public override bool Unload() {
+            Subscriptions.Dispose();
+            return base.Unload();
         }
     }
 }
