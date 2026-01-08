@@ -1,4 +1,3 @@
-
 # Fishbone Extension Framework
 
 Fishbone is a plugin framework for serializing (saving) and deserializing (loading) extended data in character and coordinate cards, currently for DigitalCraft, SamabakeScramble and Aicomi.
@@ -10,12 +9,12 @@ Fishbone is a plugin framework for serializing (saving) and deserializing (loadi
 - Register extension types in your plugin `Load`/`Unload`:
 
   ```csharp
-  IDisposable subscription;
+  CompositeIDisposable Subscriptions;
   public override void Load() =>
-      subscription = Extension.Register<MyCharaExt, MyCoordExt>();
+      Subscription = [..Extension.Register<MyCharaExt, MyCoordExt>()];
 
   public override bool Unload() {
-      subscription.Dispose();
+      Subscriptions.Dispose();
       return base.Unload();
   }
   ```
@@ -210,12 +209,12 @@ Register and unregister in implementations of `BepInEx.Unity.IL2CPP.BasePlugin.L
 ```csharp
 public class Plugin : BasePlugin
 {
-    IDisposable Subscription;
+    CompositeDisposable Subscriptions;
     public override void Load() =>
-        Subscription = Extension.Register<CharaMods, CoordMods>();
+        Subscriptions = [..Extension.Register<CharaMods, CoordMods>()];
 
     public override bool Unload() {
-        Subscription.Dispose();
+        Subscriptions.Dispose();
         return base.Unload();
     }
 }
@@ -348,7 +347,7 @@ A plugin can subscribe extended data related resources from the observables belo
 
 ---
 
-### Baes data and extended data deserialized from loaded archive
+### Base data and extended data deserialized from loaded archive
 
 - `Extension<T, U>.OnPreprocessChara`  
   - Type: `IObservable<(Character.HumanData Data, T Value)>`
@@ -396,7 +395,7 @@ A plugin can subscribe extended data related resources from the observables belo
   - Type: `IObservable<Character.Human>`
   - Available in: DigitalCraft, SamabakeScramble, Aicomi
 
-- `Extension.OnLoadCustomChara`  
+- `Extension.OnLoadCustoChara`  
   - Type: `IObservable<Character.Human>`
   - Available in: SamabakeScramble, Aicomi
 
