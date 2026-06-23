@@ -2,6 +2,8 @@
 
 Fishbone is a plugin framework for serializing (saving) and deserializing (loading) extended data in character and coordinate cards, currently for DigitalCraft, SamabakeScramble and Aicomi.
 
+[API Documentation](https://maybesamigroup.github.io/SVS-Fishbone/) is now available
+
 ---
 
 ## Quick Start
@@ -40,6 +42,7 @@ Fishbone is a plugin framework for serializing (saving) and deserializing (loadi
 A class or struct representing extended data must implement two or three of the following interfaces:
 
 - The extension class `T` must have a parameterless constructor (`new()`).
+  - For object extensions in DigitalCraft, there are no other restrictions.
 
 - For character card extensions, `T` must implement `CharacterExtension<T>`, i.e., it must have the following method:
 
@@ -53,6 +56,8 @@ A class or struct representing extended data must implement two or three of the 
   - The implementation must merge the loading data (`mods`) with the current instance (`this`) and return the merged result.
 
   ![Character Merge UI](https://github.com/user-attachments/assets/b50038c4-2796-4d65-81fb-489f5c981f53)
+
+  - If the extended data does not need to be saved in a coordinate card, there are no other restrictions.
 
 - For coordinate card extensions, `T` must implement `CoordinateExtension<T>`, i.e., it must have the following method:
 
@@ -89,17 +94,6 @@ A class or struct representing extended data must implement two or three of the 
 
   This interface is typically used for plugins with visual effects, such as SardineHead (MatricalEditor) or SardineTail (Softmod loader).
 
-- If the extended data does not need to be saved in a coordinate card, the extension class `T` for character cards can implement `SimpleExtension<T>`, i.e., it must have the following method:
-
-  ```csharp
-  public T Get();
-  ```
-
-  Used by the framework to avoid unnecessary type casting.  
-  - The implementation must return itself.
-
-  This interface is typically used for plugins that modify or extend game logic and gimmicks, such as per-character configured ahegao or pregnancy progress.
-
 ---
 
 ## Extended Data Location
@@ -108,8 +102,10 @@ The location of extended data in Fishbone's zip archive storage is declared by t
 
 - For `ComplexExtension<T, U>`:  
   - `ExtensionAttribute<T, U>`
-- For `SimpleExtension<T>`:  
+- For `CharacterExtension<T>`:  
   - `ExtensionAttribute<T>`
+- For object extension in DigitalCraft(`T where new()`):
+  - `ObjectExtensionAttribute<T>`
 
 The archive entry path will be the concatenation of the attribute's parameters (e.g., `foo/bar/modifications.json` from "foo", "bar", "modifications.json").
 **To avoid conflicts with other plugins, a plugin name prefix is strongly recommended.**
@@ -159,7 +155,7 @@ public class YourDataForCoordinate : CoordinateExtension<YourDataForCoordinate>,
 
 ```csharp
 [Extension<YourDataForCharacter>("foo", "bar", "modifications.json")]
-public class YourDataForCharacter : CharacterExtension<YourDataForCharacter>, SimpleExtension<YourDataForCharacter>
+public class YourDataForCharacter : CharacterExtension<YourDataForCharacter>
 {
     public YourDataForCharacter()
     {
@@ -169,9 +165,34 @@ public class YourDataForCharacter : CharacterExtension<YourDataForCharacter>, Si
     {
         //...
     }
-    public YourDataForCharacter Get() => this;
 }
 ```
+
+### Typical Declaration of Extended Data For Objects in DigitalCraft
+
+```csharp
+[ObjectExtension<YourDataForObjects>(TargetType.Item | TargetType.Folder, "foo", "bar", "modifications")]
+public class YourDataForObjects : new()
+{
+    public YourDataForObjects()
+    {
+        //...
+    }
+}
+```
+
+**Notes:**
+
+- In addition to its entry path in archive, object extension should declare its target type by enum composition of CoastallSmell.TargetType.
+  - Currentlly available types for extensions are following:
+    - TargetType.Item
+    - TargetType.Light
+    - TargetType.Folder
+    - TargetType.Route
+    - TargetType.Camera
+- Object extensions are not stored directory in the declared path, but as a files under the path named according by its hierarchy in scene.
+  - for first object in scene: foo/bar/modifications/1
+    - for first child of above: foo/bar/modifications/1-1
 
 ---
 
@@ -187,9 +208,12 @@ By default, extended data is saved to and loaded from JSON format using [System.
     - `Extension<T, U>.SerializeCoord`: `Action<Stream, U>`
     - `Extension<T, U>.DeserializeChara`: `Func<Stream, T>`
     - `Extension<T, U>.DeserializeCoord`: `Func<Stream, U>`
-  - For `SimpleExtension<T>`:
+  - For `CharacterExtension<T>`:
     - `Extension<T>.SerializeChara`: `Action<Stream, T>`
     - `Extension<T>.DeserializeChara`: `Func<Stream, T>`
+  - For `ObjectExtension<T>`:
+    - `ObjectExtension<T>.Serialize`: `Action<Stream, T>`
+    - `ObjectExtension<T>.Deserialize`: `Func<Stream, T>`
 
 ---
 
@@ -199,8 +223,10 @@ Register extension classes using the following public static methods:
 
 - For `ComplexExtension<T, U>`:
   - `Extension.Register<T, U>()`
-- For `SimpleExtension<T>`:
+- For `CharacterExtension<T>`:
   - `Extension.Register<T>()`
+- For object extension in DigitalCraft(`T where new()`):
+  - `Extension.RegisterObjecte<T>`
 
 Use returned `IDisposable` to unregister extension.
 
@@ -252,7 +278,7 @@ After registering types, you can access extended data using the following public
       - `Extension<T, U>.Actors.NowCoordinate[AC.User.ActorData]`
       - `Extension<T, U>.Indices.NowCoordinate[(int, int)]`
 
-- For `SimpleExtension<T>`:
+- For `CharacterExtension<T>`:
   - Indexers to set/get `T`
     - `Extension<T>.Humans[Character.Human]`
     - (SamabakeScramble only)
@@ -261,6 +287,11 @@ After registering types, you can access extended data using the following public
     - (Aicomi only)
       - `Extension<T>.Actors[AC.User.ActorData]`
       - `Extension<T>.Indices[(int, int)]`
+
+- (DigitalCraft only)
+  - For object extension in DigitalCraft(`T where new()`):
+    - `ObjectExtension<T>.Values[DigitalCraft.ObjectInfo]`
+    - `ObjectExtension<T>.Values[DigitalCraft.ObjectCtrlInfo]`
 
 ---
 
@@ -303,6 +334,17 @@ A plugin can subscribe extended data related resources from the observables belo
 - `Extension.OnPrepareSaveChara` / `Extension.OnPrepareSaveCoord` — emitted when human is about to be saved (convert IDs, collect resources)
 - `Extension.OnSaveChara` / `Extension.OnSaveCoord` — emitted when extension archive is about to be written to files
 - `Extension.OnConvertChara` / `Extension.OnConvertCoord` — emitted when converting cards between games
+- (DigitalCraft Only)
+  - `Extension.OnInitScene` — `IObservable<Unit>` — scene initialized or just before scene load.
+  - `Extension.OnLoadScene` — `IObservable<ZipArchive>` — scene loaded and archive extracted from scene file.
+  - `Extension.OnImportScene` — `IObservable<ZipArchive>` — scene imported and archive extracted from scene file.
+  - `Extension.OnSaveScene` — `IObservable<ZipArchive>` — scene extension is about to be be written to scene file.
+  - `Extension.OnAddObject` — `IObservable<(TargetType, ObjectCtrlInfo)>` — object added in scene.
+  - `Extension.OnDeleteObject` — `IObservable<(TargetType, ObjectCtrlInfo)>` — object deleted from scene.
+  - `Extension.OnPrepareSaveObject` — `IObservable<(TargetType, ObjectCtrlInfo)>` — emitted when object is about to be saved (convert IDs, collect resources)
+  - `Extension.OnPreprocessObject` — `IObservable<(TargetType, (ZipArchive, (int[], ObjectInfo)))>` — archive extracted from a scene file and bound to object info.
+  - `ObjectExtension<T>.OnPreprocess` — `IObservable<(ObjectInfo, T)>` — deserialized extension bound to object info.
+  - `ObjectExtension<T>.OnLoad` — `IObservable<(ObjectCtrlInfo, T)>` — deserialized extension bound to object ctrl info and be available in scene.
 
 ### Base data and extension archive loaded from files
 
